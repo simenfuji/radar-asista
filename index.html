@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>RadarAsistan</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#0a0e1a;--s1:#111827;--s2:#1a2235;--s3:#1e2a3a;
+  --border:rgba(255,255,255,0.07);
+  --text:#e8eaf2;--text2:#8892a4;--text3:#3a4558;
+  --accent:#00d4aa;--blue:#0099ff;
+  --red:#ff4757;--orange:#ffa502;--green:#2ed573;--purple:#a855f7;
+  --font:-apple-system,'SF Pro Display','Segoe UI',sans-serif;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font);}
+body{display:flex;flex-direction:column;height:100dvh;}
+
+/* HEADER */
+.hdr{background:var(--s1);border-bottom:0.5px solid var(--border);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;z-index:1000;}
+.logo{display:flex;align-items:center;gap:9px;}
+.logo-ico{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#00d4aa,#0099ff);display:flex;align-items:center;justify-content:center;font-size:17px;}
+.logo-name{font-size:15px;font-weight:700;letter-spacing:-.4px;}
+.logo-name em{color:var(--accent);font-style:normal;}
+.gps-pill{display:flex;align-items:center;gap:6px;background:var(--s2);border:0.5px solid var(--border);border-radius:20px;padding:5px 12px;font-size:11px;color:var(--text2);}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--text3);transition:all .3s;flex-shrink:0;}
+.dot.on{background:var(--green);box-shadow:0 0 7px var(--green);}
+.dot.searching{background:var(--orange);animation:blink 1s infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ALERT */
+.alert{display:none;padding:10px 14px;font-size:12px;font-weight:600;text-align:center;flex-shrink:0;z-index:1000;}
+.alert.crit{background:rgba(255,71,87,.18);color:var(--red);border-bottom:1px solid rgba(255,71,87,.25);}
+.alert.warn{background:rgba(255,165,2,.13);color:var(--orange);border-bottom:1px solid rgba(255,165,2,.2);}
+.alert.corridor{background:rgba(168,85,247,.15);color:var(--purple);border-bottom:1px solid rgba(168,85,247,.25);}
+
+/* CORRIDOR BANNER */
+.corridor-bar{
+  display:none;background:rgba(168,85,247,.12);border-bottom:1px solid rgba(168,85,247,.2);
+  padding:8px 14px;flex-shrink:0;z-index:1000;
+}
+.corridor-bar.active{display:flex;align-items:center;gap:10px;}
+.corridor-progress{flex:1;height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;}
+.corridor-fill{height:100%;background:var(--purple);border-radius:3px;transition:width .5s;}
+.corridor-info{font-size:11px;color:var(--purple);font-weight:600;white-space:nowrap;}
+.corridor-avg{font-size:10px;color:rgba(168,85,247,.7);margin-top:1px;}
+
+/* TABS */
+.tabs{display:flex;background:var(--s1);border-bottom:0.5px solid var(--border);flex-shrink:0;z-index:999;}
+.tab{flex:1;padding:9px 8px;text-align:center;font-size:12px;font-weight:500;color:var(--text2);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+
+/* MAP */
+#map{flex:1;display:none;z-index:1;}
+#map.show{display:block;}
+.leaflet-container{background:#0d1117;}
+.leaflet-popup-content-wrapper{background:var(--s1);border:0.5px solid var(--border);border-radius:10px;color:var(--text);box-shadow:0 4px 20px rgba(0,0,0,.6);}
+.leaflet-popup-tip{background:var(--s1);}
+.leaflet-popup-content{margin:10px 12px;font-size:12px;line-height:1.6;}
+.leaflet-popup-content b{color:var(--text);font-weight:600;}
+.leaflet-popup-content small{color:var(--text2);}
+.rm{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;border:2px solid;}
+.rm.eds{background:rgba(255,71,87,.85);border-color:var(--red);box-shadow:0 0 8px rgba(255,71,87,.4);}
+.rm.corridor{background:rgba(168,85,247,.85);border-color:var(--purple);box-shadow:0 0 8px rgba(168,85,247,.4);}
+.rm.mobile{background:rgba(0,212,170,.75);border-color:var(--accent);}
+.me-dot{width:16px;height:16px;border-radius:50%;background:var(--blue);border:2.5px solid #fff;box-shadow:0 0 14px rgba(0,153,255,.7);}
+
+/* COMPASS VIEW */
+#compass-view{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;}
+#compass-view.hide{display:none;}
+.compass-wrap{position:relative;width:min(280px,78vw);height:min(280px,78vw);}
+.ring{position:absolute;border-radius:50%;border:0.5px solid var(--border);top:50%;left:50%;transform:translate(-50%,-50%);}
+.r1{width:30%;height:30%;}
+.r2{width:57%;height:57%;}
+.r3{width:83%;height:83%;}
+.r4{width:100%;height:100%;border-color:rgba(255,255,255,.03);}
+.clbl{position:absolute;font-size:9px;color:var(--text3);top:50%;left:50%;}
+.cn{transform:translate(-50%,-44px);}
+.cs{transform:translate(-50%,35px);}
+.ce{transform:translate(34px,-50%);}
+.cw{transform:translate(-80px,-50%);}
+.me-c{position:absolute;top:50%;left:50%;width:13px;height:13px;border-radius:50%;background:var(--blue);border:2px solid #fff;box-shadow:0 0 14px rgba(0,153,255,.7);transform:translate(-50%,-50%);z-index:10;}
+.me-ring{position:absolute;top:50%;left:50%;width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(0,153,255,.25);transform:translate(-50%,-50%);animation:ping 2s infinite;}
+@keyframes ping{0%{width:26px;height:26px;opacity:.7}100%{width:52px;height:52px;opacity:0}}
+.rdot{position:absolute;top:50%;left:50%;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;transform:translate(-50%,-50%);cursor:pointer;border:1.5px solid transparent;}
+.rdot.eds{background:rgba(255,71,87,.85);border-color:var(--red);}
+.rdot.corridor{background:rgba(168,85,247,.8);border-color:var(--purple);}
+.rdot.mobile{background:rgba(0,212,170,.75);border-color:var(--accent);}
+.rdot.nearby{animation:glow .8s infinite alternate;}
+@keyframes glow{from{box-shadow:0 0 5px currentColor}to{box-shadow:0 0 16px currentColor}}
+.spd{position:absolute;top:6px;left:50%;transform:translateX(-50%);font-size:26px;font-weight:800;letter-spacing:-1px;color:var(--accent);text-align:center;line-height:1;}
+.spd small{display:block;font-size:9px;font-weight:500;color:var(--text3);letter-spacing:.5px;margin-top:1px;}
+
+/* STATS */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:0.5px solid var(--border);border-bottom:0.5px solid var(--border);flex-shrink:0;}
+.stat{padding:8px 6px;text-align:center;border-right:0.5px solid var(--border);}
+.stat:last-child{border-right:none;}
+.sv{font-size:16px;font-weight:700;letter-spacing:-.5px;line-height:1;margin-bottom:2px;}
+.sl{font-size:9px;color:var(--text2);text-transform:uppercase;letter-spacing:.6px;}
+
+/* LIST */
+.lhdr{padding:7px 14px 3px;font-size:9px;color:var(--text3);letter-spacing:.7px;text-transform:uppercase;flex-shrink:0;}
+.list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;}
+.list::-webkit-scrollbar{display:none;}
+.item{display:flex;align-items:center;gap:9px;padding:8px 14px;border-bottom:0.5px solid var(--border);cursor:pointer;}
+.item:active{background:var(--s2);}
+.item.nearby{background:rgba(255,71,87,.04);}
+.item.in-corridor{background:rgba(168,85,247,.06);}
+.iico{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;}
+.iico.eds{background:rgba(255,71,87,.15);}
+.iico.corridor{background:rgba(168,85,247,.12);}
+.iico.mobile{background:rgba(0,212,170,.1);}
+.iinfo{flex:1;min-width:0;}
+.iname{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.isub{font-size:10px;color:var(--text2);margin-top:1px;}
+.idist{font-size:12px;font-weight:700;text-align:right;flex-shrink:0;}
+.idist.close{color:var(--red);}
+.idist.near{color:var(--orange);}
+.idist.far{color:var(--text3);}
+.empty{padding:18px 14px;text-align:center;color:var(--text2);font-size:12px;line-height:1.6;}
+
+/* CONTROLS */
+.ctrl{display:flex;gap:7px;padding:9px 12px 13px;flex-shrink:0;border-top:0.5px solid var(--border);background:var(--s1);}
+.btn{flex:1;padding:10px 6px;border-radius:10px;border:0.5px solid var(--border);font-size:11px;font-weight:600;cursor:pointer;font-family:var(--font);color:var(--text);background:var(--s2);display:flex;align-items:center;justify-content:center;gap:4px;transition:all .15s;-webkit-appearance:none;}
+.btn:active{transform:scale(.97);}
+.btn.go{background:var(--accent);border-color:var(--accent);color:#0a0e1a;}
+.btn.stop{background:rgba(255,71,87,.15);border-color:rgba(255,71,87,.3);color:var(--red);}
+.btn.soff{color:var(--text3);}
+
+/* DETAIL MODAL */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:2000;align-items:flex-end;justify-content:center;}
+.modal-bg.open{display:flex;}
+.modal{background:var(--s1);border-radius:20px 20px 0 0;padding:14px 18px 30px;width:100%;border-top:0.5px solid var(--border);}
+.mhandle{width:34px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 14px;}
+.mbadge{display:inline-block;font-size:10px;padding:3px 10px;border-radius:20px;margin-bottom:10px;font-weight:600;}
+.b-eds{background:rgba(255,71,87,.15);color:var(--red);}
+.b-corridor{background:rgba(168,85,247,.15);color:var(--purple);}
+.b-mobile{background:rgba(0,212,170,.1);color:var(--accent);}
+.mtitle{font-size:15px;font-weight:700;margin-bottom:3px;}
+.msub{font-size:11px;color:var(--text2);margin-bottom:12px;}
+.mrow{display:flex;justify-content:space-between;padding:9px 0;border-bottom:0.5px solid var(--border);font-size:12px;}
+.mrow:last-of-type{border:none;}
+.mrow span:first-child{color:var(--text2);}
+.mrow span:last-child{font-weight:600;}
+.corridor-detail{background:rgba(168,85,247,.08);border:0.5px solid rgba(168,85,247,.2);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:11px;color:var(--purple);line-height:1.7;}
+.mclose{width:100%;padding:11px;border-radius:11px;margin-top:10px;background:var(--s2);border:0.5px solid var(--border);color:var(--text);font-size:13px;font-weight:600;font-family:var(--font);cursor:pointer;}
+
+/* PERM */
+.perm{display:none;position:fixed;inset:0;background:var(--bg);z-index:3000;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;}
+.perm.show{display:flex;}
+.perm-ico{font-size:60px;margin-bottom:18px;}
+.perm h2{font-size:20px;font-weight:700;margin-bottom:8px;}
+.perm p{font-size:13px;color:var(--text2);line-height:1.6;margin-bottom:24px;}
+.perm-btn{background:var(--accent);color:#0a0e1a;border:none;border-radius:13px;padding:13px 28px;font-size:14px;font-weight:700;font-family:var(--font);cursor:pointer;width:100%;max-width:260px;}
+.perm-note{font-size:10px;color:var(--text3);margin-top:12px;line-height:1.5;}
+</style>
+</head>
+<body>
+
+<div class="perm" id="perm">
+  <div class="perm-ico">📡</div>
+  <h2>RadarAsistan</h2>
+  <p>Radar, EDS ve hız koridoru noktaları için gerçek zamanlı uyarı sistemi.</p>
+  <button class="perm-btn" onclick="startTrack()">Konumu Etkinleştir</button>
+  <div class="perm-note">Safari: Ayarlar → Gizlilik → Konum Servisleri → Safari → İzin Ver</div>
+</div>
+
+<div class="hdr">
+  <div class="logo">
+    <div class="logo-ico">📡</div>
+    <div class="logo-name">Radar<em>Asistan</em></div>
+  </div>
+  <div class="gps-pill">
+    <div class="dot" id="dot"></div>
+    <span id="gps-txt">Bekleniyor</span>
+  </div>
+</div>
+
+<div class="alert" id="alert"></div>
+
+<!-- CORRIDOR BANNER -->
+<div class="corridor-bar" id="corridor-bar">
+  <div style="flex:1">
+    <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+      <span style="font-size:11px;color:var(--purple);font-weight:600;" id="cb-name">⚡ Hız Koridoru</span>
+      <span style="font-size:11px;color:var(--purple);font-weight:700;" id="cb-avg">— km/s ort.</span>
+    </div>
+    <div class="corridor-progress"><div class="corridor-fill" id="cb-fill" style="width:0%"></div></div>
+    <div style="display:flex;justify-content:space-between;margin-top:3px;">
+      <span style="font-size:9px;color:rgba(168,85,247,.6);" id="cb-dist">— km kaldı</span>
+      <span style="font-size:9px;" id="cb-status">—</span>
+    </div>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" id="tab-compass" onclick="switchTab('compass')">🧭 Pusula</div>
+  <div class="tab" id="tab-map" onclick="switchTab('map')">🗺️ Harita</div>
+  <div class="tab" id="tab-list" onclick="switchTab('list')">📋 Liste</div>
+</div>
+
+<!-- COMPASS -->
+<div id="compass-view">
+  <div class="compass-wrap" id="cw">
+    <div class="ring r4"></div><div class="ring r3"></div><div class="ring r2"></div><div class="ring r1"></div>
+    <span class="clbl cn">K</span><span class="clbl cs">G</span><span class="clbl ce">D</span><span class="clbl cw">B</span>
+    <div class="me-ring"></div><div class="me-c"></div>
+    <div class="spd" id="spd">—<small>km/s</small></div>
+  </div>
+</div>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- LIST TAB -->
+<div id="list-view" style="display:none;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;"></div>
+
+<div class="stats">
+  <div class="stat"><div class="sv" id="st-next">—</div><div class="sl">Sonraki</div></div>
+  <div class="stat"><div class="sv" id="st-count">0</div><div class="sl">5km içinde</div></div>
+  <div class="stat"><div class="sv" id="st-limit" style="color:var(--orange)">—</div><div class="sl">Limit km/s</div></div>
+</div>
+
+<div class="ctrl">
+  <button class="btn go" id="track-btn" onclick="toggleTrack()">📍 Takibi Başlat</button>
+  <button class="btn" id="snd-btn" onclick="toggleSound()">🔔 Ses</button>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal-bg" id="modal" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="mhandle"></div>
+    <div class="mbadge" id="m-badge"></div>
+    <div class="mtitle" id="m-title"></div>
+    <div class="msub" id="m-sub"></div>
+    <div class="corridor-detail" id="m-corridor-detail" style="display:none"></div>
+    <div class="mrow"><span>Yol</span><span id="m-road"></span></div>
+    <div class="mrow"><span>Hız limiti</span><span id="m-limit"></span></div>
+    <div class="mrow"><span>Mesafe</span><span id="m-dist"></span></div>
+    <div class="mrow" id="m-note-row" style="display:none"><span>Not</span><span id="m-note"></span></div>
+    <button class="mclose" onclick="closeModal()">Kapat</button>
+  </div>
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────────
+// corridorPair: eşleşen çiftin id'si (başlangıç↔bitiş)
+const RADARS = [
+  {id:1,n:"TEM — Mahmutbey Gişeleri",t:"eds",lat:41.0320,lng:28.7430,lim:90,road:"TEM E-80",note:"İstanbul çıkışı"},
+  {id:2,n:"TEM — Arifiye EDS",t:"eds",lat:40.7310,lng:30.3900,lim:120,road:"TEM E-80",note:""},
+  {id:3,n:"TEM — Düzce EDS",t:"eds",lat:40.8440,lng:31.1600,lim:120,road:"TEM E-80",note:""},
+  {id:4,n:"TEM — Bolu Tüneli Giriş",t:"corridor",lat:40.7200,lng:31.5500,lim:80,road:"TEM E-80",note:"Ortalama hız koridoru",corridorPair:5,corridorName:"Bolu Tüneli Koridoru",corridorKm:27},
+  {id:5,n:"TEM — Bolu Tüneli Çıkış",t:"corridor",lat:40.7050,lng:31.8200,lim:80,road:"TEM E-80",note:"Ortalama hız koridoru bitişi",corridorPair:4,corridorName:"Bolu Tüneli Koridoru",corridorKm:27},
+  {id:6,n:"TEM — Gerede EDS",t:"eds",lat:40.8080,lng:32.1920,lim:120,road:"TEM E-80",note:""},
+  {id:7,n:"TEM — Kızılcahamam EDS",t:"eds",lat:40.4730,lng:32.6510,lim:110,road:"TEM E-80",note:""},
+  {id:8,n:"TEM — Ankara Akıncı",t:"corridor",lat:39.9960,lng:32.5640,lim:90,road:"TEM E-80",note:"Koridor bitişi",corridorPair:9,corridorName:"TEM Ankara Koridoru",corridorKm:35},
+  {id:9,n:"TEM — Kızılcahamam Güney",t:"corridor",lat:40.3500,lng:32.6500,lim:90,road:"TEM E-80",note:"Koridor başlangıcı",corridorPair:8,corridorName:"TEM Ankara Koridoru",corridorKm:35},
+  {id:10,n:"O-4 — İzmit Gebze",t:"eds",lat:40.7974,lng:29.9600,lim:120,road:"O-4",note:""},
+  {id:11,n:"O-4 — Osmangazi Köprüsü",t:"eds",lat:40.7250,lng:29.4800,lim:120,road:"O-4",note:""},
+  {id:12,n:"O-4 — Bursa Geçişi",t:"eds",lat:40.2760,lng:29.0660,lim:120,road:"O-4",note:""},
+  {id:13,n:"O-3 — Ankara-Konya Koridor Başı",t:"corridor",lat:39.8950,lng:32.8440,lim:120,road:"O-3",note:"",corridorPair:14,corridorName:"Ankara-Konya Koridoru",corridorKm:255},
+  {id:14,n:"O-3 — Konya Koridor Sonu",t:"corridor",lat:37.9910,lng:32.5170,lim:120,road:"O-3",note:"",corridorPair:13,corridorName:"Ankara-Konya Koridoru",corridorKm:255},
+  {id:15,n:"O-3 — Polatlı EDS",t:"eds",lat:39.5970,lng:32.1450,lim:120,road:"O-3",note:""},
+  {id:16,n:"D-100 — Kocaeli Çayırova",t:"eds",lat:40.7700,lng:29.7800,lim:90,road:"D-100",note:""},
+  {id:17,n:"D-100 — Sakarya Hendek",t:"eds",lat:40.7930,lng:30.7430,lim:90,road:"D-100",note:""},
+  {id:18,n:"İzmir Çevreyolu — Bornova",t:"eds",lat:38.4650,lng:27.2280,lim:90,road:"İzmir Çevreyolu",note:""},
+  {id:19,n:"İzmir Çevreyolu — Gaziemir",t:"eds",lat:38.3200,lng:27.1430,lim:90,road:"İzmir Çevreyolu",note:""},
+  {id:20,n:"Ankara Çevreyolu — Eskişehir Yolu",t:"eds",lat:39.9190,lng:32.6470,lim:90,road:"Ankara Çevreyolu",note:""},
+  {id:21,n:"Ankara Çevreyolu — Konya Yolu",t:"eds",lat:39.8510,lng:32.7340,lim:90,road:"Ankara Çevreyolu",note:""},
+  {id:22,n:"Ankara Çevreyolu — Samsun Yolu",t:"eds",lat:40.0280,lng:32.8150,lim:90,road:"Ankara Çevreyolu",note:""},
+  {id:23,n:"Ankara — Kırıkkale Koridor Başı",t:"corridor",lat:40.0650,lng:33.0700,lim:110,road:"D-200",note:"34.8 km koridor",corridorPair:24,corridorName:"Ankara-Kırıkkale Koridoru",corridorKm:35},
+  {id:24,n:"Ankara — Kırıkkale Koridor Sonu",t:"corridor",lat:40.0800,lng:33.4990,lim:110,road:"D-200",note:"",corridorPair:23,corridorName:"Ankara-Kırıkkale Koridoru",corridorKm:35},
+  {id:25,n:"D-400 — Manavgat EDS",t:"eds",lat:36.7830,lng:31.4320,lim:90,road:"D-400",note:"Antalya-Alanya"},
+  {id:26,n:"O-32 — Aydın-Denizli Koridor Başı",t:"corridor",lat:37.8640,lng:27.8450,lim:120,road:"O-32",note:"",corridorPair:27,corridorName:"Aydın-Denizli Koridoru",corridorKm:90},
+  {id:27,n:"O-32 — Aydın-Denizli Koridor Sonu",t:"corridor",lat:37.7800,lng:29.0900,lim:120,road:"O-32",note:"",corridorPair:26,corridorName:"Aydın-Denizli Koridoru",corridorKm:90},
+  {id:28,n:"TEM — Çekmeköy EDS",t:"eds",lat:41.0190,lng:29.1730,lim:90,road:"TEM",note:""},
+  {id:29,n:"Kuzey Marmara — Odayeri",t:"eds",lat:41.2100,lng:28.7800,lim:120,road:"Kuzey Marmara",note:""},
+  {id:30,n:"Kuzey Marmara — Paşaköy",t:"eds",lat:41.1200,lng:29.4100,lim:120,road:"Kuzey Marmara",note:""},
+  {id:31,n:"D-010 — Görele EDS",t:"eds",lat:41.0720,lng:39.0040,lim:90,road:"D-010",note:"Trabzon-Samsun"},
+  {id:32,n:"Samsun Çevreyolu EDS",t:"eds",lat:41.2920,lng:36.3310,lim:90,road:"Samsun Çevreyolu",note:""},
+  {id:33,n:"E-5 — Halkalı EDS",t:"eds",lat:41.0110,lng:28.7770,lim:70,road:"E-5",note:"İstanbul şehir içi"},
+  {id:34,n:"Ankara — Çubuk Gezici",t:"mobile",lat:40.1520,lng:33.0240,lim:90,road:"D-140",note:"Gezici radar sıkça burada"},
+  {id:35,n:"İzmir-Aydın — Selçuk EDS",t:"eds",lat:37.9560,lng:27.3710,lim:120,road:"O-31",note:""},
+  {id:36,n:"D-400 — Muğla-Fethiye",t:"eds",lat:36.6520,lng:29.1270,lim:80,road:"D-400",note:"Dağlık kesim"},
+  {id:37,n:"Mersin Çevreyolu EDS",t:"eds",lat:36.8005,lng:34.6415,lim:90,road:"Mersin Çevreyolu",note:""},
+  {id:38,n:"D-400 — Adana",t:"eds",lat:37.0000,lng:35.3213,lim:90,road:"D-400",note:""},
+  {id:39,n:"D-100 — Erzurum",t:"eds",lat:39.8770,lng:41.1340,lim:80,road:"D-100",note:"Kış koşulları dikkat"},
+  {id:40,n:"TEM — Sapanca EDS",t:"eds",lat:40.6920,lng:30.2560,lim:120,road:"TEM E-80",note:""},
+{id:41,n:"E-5 Avcilar-Kadikoy Koridor Basi",t:"corridor",lat:41.0350,lng:28.7200,lim:90,road:"D-100/E-5",note:"Sabit EDS kameralar",corridorPair:42,corridorName:"E-5 Avcilar-Kadikoy Koridoru",corridorKm:35},
+{id:42,n:"E-5 Kadikoy Koridor Sonu",t:"corridor",lat:40.9912,lng:29.0280,lim:90,road:"D-100/E-5",note:"",corridorPair:41,corridorName:"E-5 Avcilar-Kadikoy Koridoru",corridorKm:35},
+{id:43,n:"Bagdat Cad OHTS-1 Giris (Kiziltoprak)",t:"corridor",lat:40.9624,lng:29.0766,lim:50,road:"Bagdat Caddesi",note:"EDS:50005",corridorPair:44,corridorName:"Bagdat Cad. OHTS-1",corridorKm:3},
+{id:44,n:"Bagdat Cad OHTS-1 Cikis (Caddebostan)",t:"corridor",lat:40.9588,lng:29.0612,lim:50,road:"Bagdat Caddesi",note:"EDS:50006",corridorPair:43,corridorName:"Bagdat Cad. OHTS-1",corridorKm:3},
+{id:45,n:"Bagdat Cad OHTS-2 Giris (Suadiye)",t:"corridor",lat:40.9530,lng:29.1020,lim:50,road:"Bagdat Caddesi",note:"EDS:50053",corridorPair:46,corridorName:"Bagdat Cad. OHTS-2",corridorKm:4},
+{id:46,n:"Bagdat Cad OHTS-2 Cikis (Bostanci)",t:"corridor",lat:40.9491,lng:29.1280,lim:50,road:"Bagdat Caddesi",note:"EDS:50054",corridorPair:45,corridorName:"Bagdat Cad. OHTS-2",corridorKm:4},
+{id:47,n:"Cetin Emec Bulvari OHTS-1",t:"corridor",lat:40.9720,lng:29.0550,lim:50,road:"Cetin Emec Bulv.",note:"EDS:50049-50050",corridorPair:48,corridorName:"Cetin Emec Bulvari Koridoru",corridorKm:2},
+{id:48,n:"Cetin Emec Bulvari OHTS-1 Cikis",t:"corridor",lat:40.9700,lng:29.0750,lim:50,road:"Cetin Emec Bulv.",note:"",corridorPair:47,corridorName:"Cetin Emec Bulvari Koridoru",corridorKm:2},
+{id:49,n:"Maltepe Sahil Yolu Koridor Basi",t:"corridor",lat:40.9350,lng:29.1430,lim:50,road:"Turgut Ozal Bulv.",note:"Maltepe ort. hiz tespiti",corridorPair:50,corridorName:"Maltepe Sahil Yolu Koridoru",corridorKm:3},
+{id:50,n:"Maltepe Sahil Yolu Koridor Sonu",t:"corridor",lat:40.9280,lng:29.1680,lim:50,road:"Turgut Ozal Bulv.",note:"",corridorPair:49,corridorName:"Maltepe Sahil Yolu Koridoru",corridorKm:3},
+{id:51,n:"Operator Cemil Topuzlu Cad EDS",t:"eds",lat:40.9770,lng:29.0620,lim:50,road:"Cemil Topuzlu Cad.",note:"Kadikoy sahil yolu"},
+{id:52,n:"Kadikoy Meydan EDS",t:"eds",lat:40.9912,lng:29.0280,lim:50,road:"Kadikoy Meydan",note:"Sahil istikameti"},
+{id:53,n:"Uskudar Haydarpasa EDS",t:"eds",lat:41.0030,lng:29.0170,lim:50,road:"Uskudar sahil",note:"Haydarpasa onunde"},
+{id:54,n:"Nuh Kuyusu Cad EDS - Uskudar",t:"eds",lat:41.0150,lng:29.0400,lim:50,road:"Nuh Kuyusu Cad.",note:"Sabit kamera"},
+{id:55,n:"Maltepe D-100 EDS",t:"eds",lat:40.9350,lng:29.1300,lim:90,road:"D-100/E-5",note:""},
+{id:56,n:"Kartal D-100 EDS",t:"eds",lat:40.9020,lng:29.1870,lim:90,road:"D-100/E-5",note:""},
+{id:57,n:"Pendik D-100 EDS",t:"eds",lat:40.8780,lng:29.2340,lim:90,road:"D-100/E-5",note:""},
+{id:58,n:"Beykoz Kavacik E-80 Baglanti",t:"eds",lat:41.1050,lng:29.1000,lim:80,road:"E-80 baglanti",note:"En aktif Beykoz radari"},
+];
+
+// ── STATE ─────────────────────────────────────────────────────────
+let tracking=false,soundOn=true;
+let lat=null,lng=null,spd=null;
+let watchId=null;
+let lastWarnId=null,lastCritId=null;
+let audioCtx=null;
+let WARN=1000,CRIT=300;
+let activeTab='compass';
+let mapObj=null,userMarker=null,userCircle=null;
+let radarMarkers={};
+let corridorLines={};
+
+// CORRIDOR STATE
+let inCorridor=null; // {id, pairId, name, km, entryTime, entryLat, entryLng}
+
+// ── GPS ───────────────────────────────────────────────────────────
+function toggleTrack(){if(tracking)stopTrack();else startTrack();}
+
+function startTrack(){
+  if(!('geolocation' in navigator)){alert('Tarayıcınız konum desteklemiyor.');return;}
+  tracking=true;
+  setDot('searching','Aranıyor…');
+  document.getElementById('track-btn').className='btn stop';
+  document.getElementById('track-btn').textContent='⏹ Durdur';
+  document.getElementById('perm').classList.remove('show');
+
+  watchId=navigator.geolocation.watchPosition(onPos,onErr,
+    {enableHighAccuracy:true,maximumAge:3000,timeout:15000});
+}
+
+function stopTrack(){
+  if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}
+  tracking=false;lat=null;lng=null;spd=null;inCorridor=null;
+  setDot('','Durduruldu');
+  document.getElementById('track-btn').className='btn go';
+  document.getElementById('track-btn').textContent='📍 Takibi Başlat';
+  document.getElementById('alert').style.display='none';
+  document.getElementById('corridor-bar').classList.remove('active');
+  document.getElementById('spd').innerHTML='—<small>km/s</small>';
+  document.getElementById('st-next').textContent='—';
+  document.getElementById('st-count').textContent='0';
+  document.getElementById('st-limit').textContent='—';
+  if(userMarker&&mapObj){mapObj.removeLayer(userMarker);userMarker=null;}
+  if(userCircle&&mapObj){mapObj.removeLayer(userCircle);userCircle=null;}
+  renderList([]);
+}
+
+function onPos(p){
+  lat=p.coords.latitude;lng=p.coords.longitude;
+  spd=p.coords.speed!==null?p.coords.speed*3.6:null;
+  setDot('on','GPS aktif');
+  render();
+}
+function onErr(e){
+  setDot('','GPS hatası');
+  if(e.code===1) document.getElementById('perm').classList.add('show');
+}
+function setDot(c,t){
+  document.getElementById('dot').className='dot'+(c?' '+c:'');
+  document.getElementById('gps-txt').textContent=t;
+}
+
+// ── DISTANCE / BEARING ────────────────────────────────────────────
+function dist(a,b,c,d){
+  const R=6371000,dL=(c-a)*Math.PI/180,dG=(d-b)*Math.PI/180;
+  const x=Math.sin(dL/2)**2+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dG/2)**2;
+  return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+}
+function bearing(a,b,c,d){
+  const dG=(d-b)*Math.PI/180;
+  const x=Math.cos(c*Math.PI/180)*Math.sin(dG);
+  const y=Math.cos(a*Math.PI/180)*Math.sin(c*Math.PI/180)-Math.sin(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.cos(dG);
+  return(Math.atan2(x,y)*180/Math.PI+360)%360;
+}
+function fmtD(m){return m<1000?Math.round(m)+' m':(m/1000).toFixed(1)+' km';}
+
+// ── CORRIDOR LOGIC ────────────────────────────────────────────────
+function checkCorridor(sorted){
+  const corridorRadars=sorted.filter(r=>r.t==='corridor');
+  if(!corridorRadars.length) return;
+
+  const closest=corridorRadars[0];
+
+  // Koridora girme: başlangıç noktasına 500m yaklaştık ve henüz koridorda değiliz
+  if(!inCorridor && closest.d < 500 && closest.corridorPair){
+    inCorridor={
+      id:closest.id,
+      pairId:closest.corridorPair,
+      name:closest.corridorName||closest.n,
+      km:closest.corridorKm||20,
+      lim:closest.lim,
+      entryTime:Date.now(),
+      entryLat:lat,entryLng:lng
+    };
+    beep('corridor');
+    showAlert('corridor','⚡ Hız Koridoru Başladı: '+inCorridor.name+' — Limit: '+inCorridor.lim+' km/s');
+  }
+
+  // Koridordayız — takip et
+  if(inCorridor){
+    const pairRadar=sorted.find(r=>r.id===inCorridor.pairId);
+    const elapsed=(Date.now()-inCorridor.entryTime)/1000; // saniye
+    const traveled=dist(inCorridor.entryLat,inCorridor.entryLng,lat,lng)/1000; // km
+    const avgSpd=elapsed>0?(traveled/elapsed)*3600:0; // km/h
+    const totalKm=inCorridor.km;
+    const progress=Math.min(traveled/totalKm,1);
+    const remaining=pairRadar?fmtD(pairRadar.d):'—';
+
+    // Ortalama hız hesapla
+    const avgRounded=Math.round(avgSpd);
+    const overLimit=avgRounded>inCorridor.lim;
+
+    document.getElementById('corridor-bar').classList.add('active');
+    document.getElementById('cb-name').textContent='⚡ '+inCorridor.name;
+    document.getElementById('cb-avg').textContent=avgRounded+' km/s ort.';
+    document.getElementById('cb-fill').style.width=(progress*100)+'%';
+    document.getElementById('cb-dist').textContent=remaining+' kaldı';
+    document.getElementById('cb-status').textContent=overLimit
+      ?'<span style="color:var(--red)">⚠️ Limit aşımı riski!</span>'
+      :'<span style="color:var(--green)">✅ Güvenli</span>';
+    document.getElementById('cb-status').innerHTML=overLimit
+      ?'<span style="color:var(--red)">⚠️ Limit aşımı!</span>'
+      :'<span style="color:var(--green)">✅ Güvenli</span>';
+
+    // Koridordan çıkış: bitiş noktasına 300m
+    if(pairRadar && pairRadar.d<300){
+      const finalAvg=Math.round(avgSpd);
+      const status=finalAvg<=inCorridor.lim?'✅ Güvendesiniz':'⚠️ Ceza riski var!';
+      showAlert(finalAvg<=inCorridor.lim?'warn':'crit',
+        '⚡ Koridor bitti: '+inCorridor.name+' | Ort: '+finalAvg+' km/s | '+status);
+      beep(finalAvg<=inCorridor.lim?'warn':'crit');
+      setTimeout(()=>{
+        inCorridor=null;
+        document.getElementById('corridor-bar').classList.remove('active');
+      },5000);
+    }
+  }
+}
+
+// ── RENDER ────────────────────────────────────────────────────────
+function render(){
+  if(!lat) return;
+  const s=spd!==null?Math.round(spd):'—';
+  document.getElementById('spd').innerHTML=s+'<small>km/s</small>';
+
+  const sorted=RADARS.map(r=>({...r,d:dist(lat,lng,r.lat,r.lng)})).sort((a,b)=>a.d-b.d);
+  const nearby=sorted.filter(r=>r.d<=5000);
+  const closest=sorted[0];
+
+  document.getElementById('st-next').textContent=fmtD(closest.d);
+  document.getElementById('st-count').textContent=nearby.length;
+  document.getElementById('st-limit').textContent=closest.lim;
+
+  // Normal uyarılar (koridor aktifse kapat)
+  if(!inCorridor){
+    if(closest.d<CRIT){
+      if(lastCritId!==closest.id){lastCritId=closest.id;beep('crit');}
+      showAlert('crit','🚨 DİKKAT! '+closest.n+' — '+fmtD(closest.d)+' | '+closest.lim+' km/s');
+    } else if(closest.d<WARN){
+      if(lastWarnId!==closest.id){lastWarnId=closest.id;beep('warn');}
+      showAlert('warn','⚠️ Yakında: '+closest.n+' — '+fmtD(closest.d));
+    } else {
+      document.getElementById('alert').style.display='none';
+      lastWarnId=null;lastCritId=null;
+    }
+  }
+
+  checkCorridor(sorted);
+
+  if(activeTab==='compass') renderCompass(sorted);
+  if(activeTab==='map') renderMap();
+  if(activeTab==='list') renderList(nearby);
+}
+
+function showAlert(type,msg){
+  const el=document.getElementById('alert');
+  el.className='alert '+type;el.style.display='block';el.textContent=msg;
+}
+
+// ── COMPASS ───────────────────────────────────────────────────────
+function renderCompass(sorted){
+  const c=document.getElementById('cw');
+  c.querySelectorAll('.rdot').forEach(e=>e.remove());
+  const sz=c.offsetWidth,half=sz/2,maxR=half*.88;
+  sorted.slice(0,15).forEach(r=>{
+    if(r.d>25000) return;
+    const b=bearing(lat,lng,r.lat,r.lng);
+    const ratio=Math.min(r.d/20000,1);
+    const px=ratio*maxR;
+    const angle=(b-90)*Math.PI/180;
+    const x=half+px*Math.cos(angle),y=half+px*Math.sin(angle);
+    const dot=document.createElement('div');
+    dot.className='rdot '+r.t+(r.d<WARN?' nearby':'');
+    dot.style.left=x+'px';dot.style.top=y+'px';
+    dot.textContent=r.t==='eds'?'📍':r.t==='corridor'?'⚡':'🔍';
+    dot.title=r.n;
+    dot.onclick=()=>showDetail(r.id,r.d);
+    c.appendChild(dot);
+  });
+}
+
+// ── MAP ───────────────────────────────────────────────────────────
+function initMap(){
+  if(mapObj) return;
+  mapObj=L.map('map',{center:[39,35],zoom:6,zoomControl:true,attributionControl:false});
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    {subdomains:'abcd',maxZoom:18}).addTo(mapObj);
+
+  // Radar markerları
+  RADARS.forEach(r=>{
+    const ico=r.t==='eds'?'📍':r.t==='corridor'?'⚡':'🔍';
+    const div=document.createElement('div');
+    div.className='rm '+r.t;div.textContent=ico;
+    const icon=L.divIcon({html:div.outerHTML,className:'',iconSize:[24,24],iconAnchor:[12,12]});
+    const tname=r.t==='eds'?'Sabit EDS':r.t==='corridor'?'Hız Koridoru':'Gezici';
+    const m=L.marker([r.lat,r.lng],{icon})
+      .bindPopup(`<b>${r.n}</b><br><small>${tname} · ${r.lim} km/s · ${r.road}${r.note?'<br>'+r.note:''}</small>`)
+      .addTo(mapObj);
+    radarMarkers[r.id]=m;
+  });
+
+  // Koridor çizgileri
+  const pairs=new Set();
+  RADARS.filter(r=>r.t==='corridor'&&r.corridorPair).forEach(r=>{
+    const key=[Math.min(r.id,r.corridorPair),Math.max(r.id,r.corridorPair)].join('-');
+    if(pairs.has(key)) return;
+    pairs.add(key);
+    const pair=RADARS.find(x=>x.id===r.corridorPair);
+    if(pair){
+      L.polyline([[r.lat,r.lng],[pair.lat,pair.lng]],
+        {color:'#a855f7',weight:3,opacity:.5,dashArray:'8,6'}).addTo(mapObj);
+    }
+  });
+}
+
+function renderMap(){
+  if(!mapObj){initMap();setTimeout(()=>mapObj.invalidateSize(),100);}
+  if(!lat) return;
+  const icon=L.divIcon({html:'<div class="me-dot"></div>',className:'',iconSize:[16,16],iconAnchor:[8,8]});
+  if(!userMarker){
+    userMarker=L.marker([lat,lng],{icon,zIndexOffset:1000}).addTo(mapObj);
+    userCircle=L.circle([lat,lng],{radius:WARN,color:'#0099ff',fillColor:'#0099ff',fillOpacity:.04,weight:1}).addTo(mapObj);
+    mapObj.flyTo([lat,lng],13,{duration:.8});
+  } else {
+    userMarker.setLatLng([lat,lng]);
+    userCircle.setLatLng([lat,lng]);
+  }
+}
+
+// ── LIST ──────────────────────────────────────────────────────────
+function renderList(nearby){
+  const el=document.getElementById('list-view');
+  if(!nearby.length){
+    el.innerHTML='<div class="empty">✅ 5 km içinde radar noktası yok<br><span style="font-size:11px;color:var(--text3)">Takip devam ediyor…</span></div>';
+    return;
+  }
+  el.innerHTML=nearby.slice(0,12).map(r=>{
+    const cls=r.d<CRIT?'close':r.d<WARN?'near':'far';
+    const ico=r.t==='eds'?'📍':r.t==='corridor'?'⚡':'🔍';
+    const tname=r.t==='eds'?'Sabit EDS':r.t==='corridor'?'Hız Koridoru':'Gezici';
+    const inC=inCorridor&&(r.id===inCorridor.id||r.id===inCorridor.pairId);
+    return`<div class="item ${r.d<WARN?'nearby':''} ${inC?'in-corridor':''}" onclick="showDetail(${r.id},${r.d})">
+      <div class="iico ${r.t}">${ico}</div>
+      <div class="iinfo">
+        <div class="iname">${r.n}</div>
+        <div class="isub">${tname} · ${r.lim} km/s · ${r.road}</div>
+      </div>
+      <div class="idist ${cls}">${fmtD(r.d)}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── TABS ──────────────────────────────────────────────────────────
+function switchTab(t){
+  activeTab=t;
+  ['compass','map','list'].forEach(x=>{
+    document.getElementById('tab-'+x).classList.toggle('active',x===t);
+  });
+  document.getElementById('compass-view').style.display=t==='compass'?'flex':'none';
+  document.getElementById('map').classList.toggle('show',t==='map');
+  document.getElementById('list-view').style.display=t==='list'?'block':'none';
+  if(t==='map'){
+    if(!mapObj) initMap();
+    setTimeout(()=>{mapObj.invalidateSize();if(lat)renderMap();},150);
+  }
+  if(t==='list'&&lat){
+    const sorted=RADARS.map(r=>({...r,d:dist(lat,lng,r.lat,r.lng)})).sort((a,b)=>a.d-b.d);
+    renderList(sorted.filter(r=>r.d<=5000));
+  }
+}
+
+// ── DETAIL ────────────────────────────────────────────────────────
+function showDetail(id,d){
+  const r=RADARS.find(x=>x.id===id);if(!r)return;
+  const tname=r.t==='eds'?'Sabit EDS':r.t==='corridor'?'Hız Koridoru':'Gezici Nokta';
+  document.getElementById('m-badge').className='mbadge b-'+r.t;
+  document.getElementById('m-badge').textContent=tname;
+  document.getElementById('m-title').textContent=r.n;
+  document.getElementById('m-sub').textContent=r.road;
+  document.getElementById('m-road').textContent=r.road;
+  document.getElementById('m-limit').textContent=r.lim+' km/s';
+  document.getElementById('m-dist').textContent=fmtD(d||0);
+  const nr=document.getElementById('m-note-row');
+  if(r.note){document.getElementById('m-note').textContent=r.note;nr.style.display='flex';}else{nr.style.display='none';}
+  const cd=document.getElementById('m-corridor-detail');
+  if(r.t==='corridor'&&r.corridorName){
+    cd.style.display='block';
+    cd.innerHTML=`⚡ <b>${r.corridorName}</b><br>
+    📏 Koridor uzunluğu: ~${r.corridorKm} km<br>
+    ⚡ Hız limiti: ${r.lim} km/s<br>
+    📊 İki nokta arası <b>ortalama hız</b> ölçülür<br>
+    ⚠️ Ortada yavaşlayıp başta hızlanmak ceza getirir`;
+  } else {cd.style.display='none';}
+  document.getElementById('modal').classList.add('open');
+}
+function closeModal(e){if(!e||e.target===document.getElementById('modal'))document.getElementById('modal').classList.remove('open');}
+
+// ── SOUND ─────────────────────────────────────────────────────────
+function toggleSound(){
+  soundOn=!soundOn;
+  document.getElementById('snd-btn').textContent=soundOn?'🔔 Ses':'🔕 Ses';
+  document.getElementById('snd-btn').className='btn'+(soundOn?'':' soff');
+  if(soundOn) beep('warn');
+}
+function beep(type){
+  if(!soundOn) return;
+  try{
+    if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+    const ctx=audioCtx;
+    const cfg={crit:{times:[0,.22,.44],freq:880},warn:{times:[0],freq:660},corridor:{times:[0,.18],freq:740}};
+    const c=cfg[type]||cfg.warn;
+    c.times.forEach(t=>{
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.connect(g);g.connect(ctx.destination);
+      o.type='sine';o.frequency.value=c.freq;
+      const s=ctx.currentTime+t;
+      g.gain.setValueAtTime(.45,s);
+      g.gain.exponentialRampToValueAtTime(.001,s+.2);
+      o.start(s);o.stop(s+.22);
+    });
+  }catch(e){}
+}
+
+// ── INIT ──────────────────────────────────────────────────────────
+document.getElementById('perm').classList.add('show');
+</script>
+</body>
+</html>
